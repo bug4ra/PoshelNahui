@@ -18,8 +18,8 @@
     width: 100%;
     height: 100%;
     overflow: hidden;
-    background-color: #06020a;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background-color: #050208;
+    font-family: 'Courier New', Courier, monospace;
   }
 
   canvas {
@@ -30,249 +30,252 @@
     display: block;
   }
 
-  .content {
-    position: relative;
-    z-index: 10;
-    width: 100%;
-    height: 100%;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: flex-end;
-    padding: 0 24px 14vh;
+  .caption {
+    position: absolute;
+    bottom: 11vh;
+    left: 0;
+    right: 0;
     text-align: center;
+    padding: 0 20px;
+    z-index: 10;
     pointer-events: none;
-  }
-
-  .title {
-    font-size: 28px;
-    font-weight: 700;
-    letter-spacing: 0.3px;
-    background: linear-gradient(90deg, #ff9a9e 0%, #fecfef 50%, #ff758c 100%);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-    filter: drop-shadow(0 0 18px rgba(255, 117, 140, 0.55));
-    opacity: 0;
-    transform: translateY(20px) scale(0.95);
-    animation: fadeUp 1.4s cubic-bezier(0.22, 1, 0.36, 1) 0.9s forwards;
-  }
-
-  .subtitle {
-    margin-top: 10px;
-    font-size: 16px;
-    line-height: 1.4;
-    color: rgba(255, 230, 240, 0.8);
     opacity: 0;
     transform: translateY(15px);
-    animation: fadeUp 1.4s cubic-bezier(0.22, 1, 0.36, 1) 1.4s forwards;
+    animation: showText 1.5s ease 1.8s forwards;
   }
 
-  @keyframes fadeUp {
+  .caption h1 {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-size: 24px;
+    font-weight: 700;
+    color: #ffb3c6;
+    text-shadow: 0 0 15px rgba(255, 77, 109, 0.7);
+    margin-bottom: 6px;
+  }
+
+  .caption p {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-size: 14px;
+    color: rgba(255, 255, 255, 0.7);
+  }
+
+  @keyframes showText {
     to {
       opacity: 1;
-      transform: translateY(0) scale(1);
+      transform: translateY(0);
     }
   }
 </style>
 </head>
 <body>
 
-  <canvas id="scene"></canvas>
+  <canvas id="asciiCanvas"></canvas>
 
-  <div class="content">
-    <div class="title">С добрым утром, киса ✨</div>
-    <div class="subtitle">Пусть этот день принесёт тебе много улыбок 🌸</div>
+  <div class="caption">
+    <h1>Для тебя 🌸</h1>
+    <p>Пусть этот день будет особенным ✨</p>
   </div>
 
 <script>
-  // Инициализация Telegram Mini App
   if (window.Telegram && window.Telegram.WebApp) {
     const tg = window.Telegram.WebApp;
     tg.ready();
-    tg.expand(); // разворачивает окно на весь экран
-    tg.setHeaderColor('#06020a');
-    tg.setBackgroundColor('#06020a');
+    tg.expand();
+    tg.setHeaderColor('#050208');
+    tg.setBackgroundColor('#050208');
     if (tg.HapticFeedback) {
-      tg.HapticFeedback.notificationOccurred('success'); // приятный виброотклик при открытии
+      tg.HapticFeedback.notificationOccurred('success');
     }
   }
 
-  const canvas = document.getElementById('scene');
+  const canvas = document.getElementById('asciiCanvas');
   const ctx = canvas.getContext('2d');
+
   let width, height;
-  let particles = [];
-  let sparkles = [];
-  let bloom = 0;
+  let cells = [];
+  let bgParticles = [];
+  let startTime = performance.now();
+
+  const petalChars = ['@', '#', '&', '%', '*', '+', '=', '~', '✿', '❀', '•'];
+  const stemChars = ['|', '!', '/', '\\', ':', ';', '~', '*'];
+  const coreChars = ['@', '#', '0', '*', '✦'];
 
   function resize() {
     width = canvas.width = window.innerWidth;
     height = canvas.height = window.innerHeight;
+    buildAsciiFlower();
   }
+
   window.addEventListener('resize', resize);
-  resize();
 
-  // Парящие светящиеся частицы на фоне
-  class Particle {
-    constructor() {
-      this.reset(true);
-    }
-    reset(initial = false) {
-      this.x = Math.random() * width;
-      this.y = initial ? Math.random() * height : height + 20;
-      this.size = Math.random() * 2.5 + 0.8;
-      this.speedY = Math.random() * 0.9 + 0.3;
-      this.speedX = (Math.random() - 0.5) * 0.5;
-      this.alpha = Math.random() * 0.6 + 0.2;
-      this.color = Math.random() > 0.4 ? '#ff758c' : '#ffb3c6';
-    }
-    update() {
-      this.y -= this.speedY;
-      this.x += this.speedX;
-      if (this.y < -20) this.reset();
-    }
-    draw() {
-      ctx.save();
-      ctx.globalAlpha = this.alpha;
-      ctx.fillStyle = this.color;
-      ctx.shadowBlur = 12;
-      ctx.shadowColor = this.color;
-      ctx.beginPath();
-      ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-  }
+  function buildAsciiFlower() {
+    cells = [];
+    bgParticles = [];
 
-  // Искры при касании экрана пальцем
-  class Sparkle {
-    constructor(x, y) {
-      this.x = x;
-      this.y = y;
-      const angle = Math.random() * Math.PI * 2;
-      const speed = Math.random() * 3 + 1;
-      this.vx = Math.cos(angle) * speed;
-      this.vy = Math.sin(angle) * speed;
-      this.life = 1;
-      this.decay = Math.random() * 0.03 + 0.02;
-      this.size = Math.random() * 3 + 1.5;
-    }
-    update() {
-      this.x += this.vx;
-      this.y += this.vy;
-      this.life -= this.decay;
-    }
-    draw() {
-      ctx.save();
-      ctx.globalAlpha = Math.max(0, this.life);
-      ctx.fillStyle = '#ffe5ec';
-      ctx.shadowBlur = 10;
-      ctx.shadowColor = '#ff4d6d';
-      ctx.beginPath();
-      ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-  }
+    const step = width < 420 ? 11 : 13;
+    const cx = width / 2;
+    const cy = height * 0.39;
+    const scale = Math.min(width, height * 0.75) * 0.36;
 
-  for (let i = 0; i < 65; i++) particles.push(new Particle());
+    // 1. Генерируем бутон цветка из символов (полярная роза)
+    for (let y = cy - scale * 1.1; y <= cy + scale * 1.1; y += step) {
+      for (let x = cx - scale * 1.1; x <= cx + scale * 1.1; x += step) {
+        const dx = x - cx;
+        const dy = y - cy;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        const angle = Math.atan2(dy, dx);
 
-  window.addEventListener('pointerdown', (e) => {
-    for (let i = 0; i < 16; i++) {
-      sparkles.push(new Sparkle(e.clientX, e.clientY));
-    }
-    if (window.Telegram?.WebApp?.HapticFeedback) {
-      window.Telegram.WebApp.HapticFeedback.impactOccurred('light');
-    }
-  });
+        // Формула 6-лепесткового цветка
+        const roseOuter = scale * (0.42 + 0.55 * Math.abs(Math.cos(3 * angle)));
+        const roseInner = scale * (0.28 + 0.38 * Math.abs(Math.sin(3 * angle + 0.5)));
 
-  function drawFlower(cx, cy, progress, time) {
-    // Мягкое свечение позади цветка
-    const aura = ctx.createRadialGradient(cx, cy, 10, cx, cy, 180 * progress);
-    aura.addColorStop(0, 'rgba(255, 77, 109, 0.25)');
-    aura.addColorStop(1, 'rgba(6, 2, 10, 0)');
-    ctx.fillStyle = aura;
-    ctx.beginPath();
-    ctx.arc(cx, cy, 180 * progress, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Стебель и листья
-    if (progress > 0.1) {
-      const stemProgress = Math.min((progress - 0.1) / 0.9, 1);
-      ctx.save();
-      ctx.strokeStyle = 'rgba(72, 187, 120, 0.5)';
-      ctx.lineWidth = 3;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(cx, cy + 10);
-      ctx.quadraticCurveTo(cx - 12, cy + 90 * stemProgress, cx, cy + 170 * stemProgress);
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    // Лепестки (4 слоя)
-    const layers = 4;
-    const petals = 8;
-
-    for (let l = layers; l >= 1; l--) {
-      const scale = (l / layers) * progress;
-      const radius = (42 + l * 24) * scale;
-      const rot = l * 0.42 + time * 0.0004 * (l % 2 === 0 ? 1 : -1);
-
-      for (let i = 0; i < petals; i++) {
-        const angle = (i / petals) * Math.PI * 2 + rot;
-        ctx.save();
-        ctx.translate(cx, cy);
-        ctx.rotate(angle);
-
-        const grad = ctx.createRadialGradient(0, 0, 4, 0, -radius * 0.5, radius);
-        grad.addColorStop(0, '#c9184a');
-        grad.addColorStop(0.55, '#ff4d6d');
-        grad.addColorStop(1, 'rgba(255, 179, 198, 0.2)');
-
-        ctx.fillStyle = grad;
-        ctx.shadowBlur = 18;
-        ctx.shadowColor = 'rgba(255, 77, 109, 0.55)';
-
-        ctx.beginPath();
-        ctx.moveTo(0, 0);
-        ctx.bezierCurveTo(radius * 0.48, -radius * 0.35, radius * 0.38, -radius, 0, -radius);
-        ctx.bezierCurveTo(-radius * 0.38, -radius, -radius * 0.48, -radius * 0.35, 0, 0);
-        ctx.fill();
-        ctx.restore();
+        if (dist < scale * 0.19) {
+          // Сердцевина (золотисто-желтая)
+          const char = coreChars[Math.floor(Math.random() * coreChars.length)];
+          const colors = ['#fff3b0', '#ffd166', '#ffbe0b', '#fb8500'];
+          cells.push({
+            baseX: x,
+            baseY: y,
+            char,
+            color: colors[Math.floor(Math.random() * colors.length)],
+            delay: dist * 0.004,
+            type: 'core',
+            phase: Math.random() * Math.PI * 2
+          });
+        } else if (dist < roseInner) {
+          // Внутренний слой лепестков (насыщенный малиново-красный)
+          const char = petalChars[Math.floor(Math.random() * petalChars.length)];
+          const colors = ['#ff0a54', '#ff477e', '#ff5c8a', '#c9184a'];
+          cells.push({
+            baseX: x,
+            baseY: y,
+            char,
+            color: colors[Math.floor(Math.random() * colors.length)],
+            delay: 0.25 + dist * 0.0045,
+            type: 'petal',
+            phase: Math.random() * Math.PI * 2
+          });
+        } else if (dist < roseOuter) {
+          // Внешний слой лепестков (нежно-розовый / сиреневый)
+          const char = petalChars[Math.floor(Math.random() * petalChars.length)];
+          const colors = ['#ff7096', '#ff85a1', '#ff99ac', '#fbb1bd', '#f7cad0'];
+          cells.push({
+            baseX: x,
+            baseY: y,
+            char,
+            color: colors[Math.floor(Math.random() * colors.length)],
+            delay: 0.45 + dist * 0.0045,
+            type: 'petal',
+            phase: Math.random() * Math.PI * 2
+          });
+        }
       }
     }
 
-    // Сияющая сердцевина
-    ctx.save();
-    const core = ctx.createRadialGradient(cx, cy, 0, cx, cy, 24 * progress);
-    core.addColorStop(0, '#fff3b0');
-    core.addColorStop(0.5, '#ffba08');
-    core.addColorStop(1, 'rgba(255, 186, 8, 0)');
-    ctx.fillStyle = core;
-    ctx.beginPath();
-    ctx.arc(cx, cy, 24 * progress, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
+    // 2. Генерируем стебель и два листочка из зеленых символов
+    const stemTop = cy + scale * 0.35;
+    const stemBottom = cy + scale * 1.45;
+
+    for (let y = stemTop; y <= stemBottom; y += step) {
+      const progress = (y - stemTop) / (stemBottom - stemTop);
+      const curveX = cx + Math.sin(progress * Math.PI) * 10;
+
+      for (let offset = -step; offset <= step; offset += step) {
+        if (Math.abs(offset) > 0 && Math.random() > 0.45) continue;
+        const char = stemChars[Math.floor(Math.random() * stemChars.length)];
+        const greens = ['#2dc653', '#4ad66d', '#6ede8a', '#92e6a7'];
+        cells.push({
+          baseX: curveX + offset,
+          baseY: y,
+          char,
+          color: greens[Math.floor(Math.random() * greens.length)],
+          delay: 0.1 + progress * 0.9,
+          type: 'stem',
+          phase: Math.random() * Math.PI * 2
+        });
+      }
+
+      // Левый и правый листья
+      if (progress > 0.35 && progress < 0.72) {
+        const leafSpan = Math.sin(((progress - 0.35) / 0.37) * Math.PI) * (scale * 0.48);
+        const dir = progress < 0.55 ? -1 : 1;
+        for (let lx = step; lx <= leafSpan; lx += step) {
+          const char = petalChars[Math.floor(Math.random() * petalChars.length)];
+          const greens = ['#1b4332', '#2d6a4f', '#40916c', '#52b788', '#74c69d'];
+          cells.push({
+            baseX: curveX + dir * lx,
+            baseY: y - lx * 0.25,
+            char,
+            color: greens[Math.floor(Math.random() * greens.length)],
+            delay: 0.6 + (lx / scale) * 0.8,
+            type: 'leaf',
+            phase: Math.random() * Math.PI * 2
+          });
+        }
+      }
+    }
+
+    // 3. Падающие/летающие символы вокруг
+    for (let i = 0; i < 45; i++) {
+      bgParticles.push({
+        x: Math.random() * width,
+        y: Math.random() * height,
+        char: ['.', '*', '+', '·', '✦', '♡'][Math.floor(Math.random() * 6)],
+        color: Math.random() > 0.5 ? '#ff758c' : '#9d4edd',
+        speed: Math.random() * 0.6 + 0.2,
+        alpha: Math.random() * 0.5 + 0.15
+      });
+    }
   }
 
-  function loop(time) {
-    ctx.fillStyle = 'rgba(6, 2, 10, 0.28)';
+  function render(now) {
+    const elapsed = (now - startTime) / 1000;
+
+    ctx.fillStyle = 'rgba(5, 2, 8, 0.35)';
     ctx.fillRect(0, 0, width, height);
 
-    particles.forEach(p => { p.update(); p.draw(); });
+    const fontSize = width < 420 ? 12 : 14;
+    ctx.font = `bold ${fontSize}px "Courier New", monospace`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
 
-    sparkles = sparkles.filter(s => s.life > 0);
-    sparkles.forEach(s => { s.update(); s.draw(); });
+    // Фоновые символы
+    bgParticles.forEach(p => {
+      p.y -= p.speed;
+      if (p.y < -10) {
+        p.y = height + 10;
+        p.x = Math.random() * width;
+      }
+      ctx.save();
+      ctx.globalAlpha = p.alpha;
+      ctx.fillStyle = p.color;
+      ctx.fillText(p.char, p.x, p.y);
+      ctx.restore();
+    });
 
-    if (bloom < 1) bloom += 0.014;
-    const pulse = 1 + Math.sin(time * 0.0028) * 0.035;
+    // Символы цветка
+    cells.forEach(cell => {
+      if (elapsed < cell.delay) return;
 
-    drawFlower(width / 2, height * 0.42, Math.min(bloom, 1) * pulse, time);
+      const appear = Math.min((elapsed - cell.delay) * 2.2, 1);
+      // Легкое покачивание цветка на ветру
+      const sway = Math.sin(elapsed * 1.8 + cell.baseY * 0.015) * (cell.type === 'stem' ? 1.5 : 3.5);
+      const twinkle = 0.75 + 0.25 * Math.sin(elapsed * 4 + cell.phase);
 
-    requestAnimationFrame(loop);
+      ctx.save();
+      ctx.globalAlpha = appear * twinkle;
+      ctx.fillStyle = cell.color;
+      ctx.shadowBlur = 8;
+      ctx.shadowColor = cell.color;
+      ctx.fillText(cell.char, cell.baseX + sway, cell.baseY);
+      ctx.restore();
+    });
+
+    requestAnimationFrame(render);
   }
 
-  requestAnimationFrame(loop);
+  resize();
+  requestAnimationFrame(render);
 </script>
 </body>
 </html>
