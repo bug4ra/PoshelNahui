@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Для тебя 🌸</title>
+<script src="https://telegram.org"></script>
+<style>
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body, html {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background-color: #06020a;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+
+  canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  .content {
+    position: relative;
+    z-index: 10;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    padding: 0 24px 14vh;
+    text-align: center;
+    pointer-events: none;
+  }
+
+  .title {
+    font-size: 28px;
+    font-weight: 700;
+    letter-spacing: 0.3px;
+    background: linear-gradient(90deg, #ff9a9e 0%, #fecfef 50%, #ff758c 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    filter: drop-shadow(0 0 18px rgba(255, 117, 140, 0.55));
+    opacity: 0;
+    transform: translateY(20px) scale(0.95);
+    animation: fadeUp 1.4s cubic-bezier(0.22, 1, 0.36, 1) 0.9s forwards;
+  }
+
+  .subtitle {
+    margin-top: 10px;
+    font-size: 16px;
+    line-height: 1.4;
+    color: rgba(255, 230, 240, 0.8);
+    opacity: 0;
+    transform: translateY(15px);
+    animation: fadeUp 1.4s cubic-bezier(0.22, 1, 0.36, 1) 1.4s forwards;
+  }
+
+  @keyframes fadeUp {
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+</style>
+</head>
+<body>
+
+  <canvas id="scene"></canvas>
+
+  <div class="content">
+    <div class="title">С добрым утром, киса ✨</div>
+    <div class="subtitle">Пусть этот день принесёт тебе много улыбок 🌸</div>
+  </div>
+
+<script>
+  // Инициализация Telegram Mini App
+  if (window.Telegram && window.Telegram.WebApp) {
+    const tg = window.Telegram.WebApp;
+    tg.ready();
+    tg.expand(); // разворачивает окно на весь экран
+    tg.setHeaderColor('#06020a');
+    tg.setBackgroundColor('#06020a');
+    if (tg.HapticFeedback) {
+      tg.HapticFeedback.notificationOccurred('success'); // приятный виброотклик при открытии
+    }
+  }
+
+  const canvas = document.getElementById('scene');
+  const ctx = canvas.getContext('2d');
+  let width, height;
+  let particles = [];
+  let sparkles = [];
+  let bloom = 0;
+
+  function resize() {
+    width = canvas.width = window.innerWidth;
+    height = canvas.height = window.innerHeight;
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // Парящие светящиеся частицы на фоне
+  class Particle {
+    constructor() {
+      this.reset(true);
+    }
+    reset(initial = false) {
+      this.x = Math.random() * width;
+      this.y = initial ? Math.random() * height : height + 20;
+      this.size = Math.random() * 2.5 + 0.8;
+      this.speedY = Math.random() * 0.9 + 0.3;
+      this.speedX = (Math.random() - 0.5) * 0.5;
+      this.alpha = Math.random() * 0.6 + 0.2;
+      this.color = Math.random() > 0.4 ? '#ff758c' : '#ffb3c6';
+    }
+    update() {
+      this.y -= this.speedY;
+      this.x += this.speedX;
+      if (this.y < -20) this.reset();
+    }
+    draw() {
+      ctx.save();
+      ctx.globalAlpha = this.alpha;
+      ctx.fillStyle = this.color;
+      ctx.shadowBlur = 12;
+      ctx.shadowColor = this.color;
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  // Искры при касании экрана пальцем
+  class Sparkle {
+    constructor(x, y) {
+      this.x = x;
+      this.y = y;
+      const angle = Math.random() * Math.PI * 2;
+      const speed = Math.random() * 3 + 1;
+      this.vx = Math.cos(angle) * speed;
+      this.vy = Math.sin(angle) * speed;
+      this.life = 1;
+      this.decay = Math.random() * 0.03 + 0.02;
+      this.size = Math.random() * 3 + 1.5;
+    }
+    update() {
+      this.x += this.vx;
+      this.y += this.vy;
+      this.life -= this.decay;
+    }
+    draw() {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, this.life);
+      ctx.fillStyle = '#ffe5ec';
+      ctx.shadowBlur = 10;
+      ctx.shadowColor = '#ff4d6d';
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  for (let i = 0; i < 65; i++) particles.push(new Particle());
+
+  window.addEventListener('pointerdown', (e) => {
+    for (let i = 0; i < 16; i++) {
+      sparkles.push(new Sparkle(e.clientX, e.clientY));
+    }
+    if (window.Telegram?.WebApp?.HapticFeedback) {
+      window.Telegram.WebApp.HapticFeedback.impactOccurred('light');
+    }
+  });
+
+  function drawFlower(cx, cy, progress, time) {
+    // Мягкое свечение позади цветка
+    const aura = ctx.createRadialGradient(cx, cy, 10, cx, cy, 180 * progress);
+    aura.addColorStop(0, 'rgba(255, 77, 109, 0.25)');
+    aura.addColorStop(1, 'rgba(6, 2, 10, 0)');
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 180 * progress, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Стебель и листья
+    if (progress > 0.1) {
+      const stemProgress = Math.min((progress - 0.1) / 0.9, 1);
+      ctx.save();
+      ctx.strokeStyle = 'rgba(72, 187, 120, 0.5)';
+      ctx.lineWidth = 3;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(cx, cy + 10);
+      ctx.quadraticCurveTo(cx - 12, cy + 90 * stemProgress, cx, cy + 170 * stemProgress);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Лепестки (4 слоя)
+    const layers = 4;
+    const petals = 8;
+
+    for (let l = layers; l >= 1; l--) {
+      const scale = (l / layers) * progress;
+      const radius = (42 + l * 24) * scale;
+      const rot = l * 0.42 + time * 0.0004 * (l % 2 === 0 ? 1 : -1);
+
+      for (let i = 0; i < petals; i++) {
+        const angle = (i / petals) * Math.PI * 2 + rot;
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(angle);
+
+        const grad = ctx.createRadialGradient(0, 0, 4, 0, -radius * 0.5, radius);
+        grad.addColorStop(0, '#c9184a');
+        grad.addColorStop(0.55, '#ff4d6d');
+        grad.addColorStop(1, 'rgba(255, 179, 198, 0.2)');
+
+        ctx.fillStyle = grad;
+        ctx.shadowBlur = 18;
+        ctx.shadowColor = 'rgba(255, 77, 109, 0.55)';
+
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.bezierCurveTo(radius * 0.48, -radius * 0.35, radius * 0.38, -radius, 0, -radius);
+        ctx.bezierCurveTo(-radius * 0.38, -radius, -radius * 0.48, -radius * 0.35, 0, 0);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    // Сияющая сердцевина
+    ctx.save();
+    const core = ctx.createRadialGradient(cx, cy, 0, cx, cy, 24 * progress);
+    core.addColorStop(0, '#fff3b0');
+    core.addColorStop(0.5, '#ffba08');
+    core.addColorStop(1, 'rgba(255, 186, 8, 0)');
+    ctx.fillStyle = core;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 24 * progress, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function loop(time) {
+    ctx.fillStyle = 'rgba(6, 2, 10, 0.28)';
+    ctx.fillRect(0, 0, width, height);
+
+    particles.forEach(p => { p.update(); p.draw(); });
+
+    sparkles = sparkles.filter(s => s.life > 0);
+    sparkles.forEach(s => { s.update(); s.draw(); });
+
+    if (bloom < 1) bloom += 0.014;
+    const pulse = 1 + Math.sin(time * 0.0028) * 0.035;
+
+    drawFlower(width / 2, height * 0.42, Math.min(bloom, 1) * pulse, time);
+
+    requestAnimationFrame(loop);
+  }
+
+  requestAnimationFrame(loop);
+</script>
+</body>
+</html>
