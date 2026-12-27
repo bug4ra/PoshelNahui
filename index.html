@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Пошёл нахуй</title>
+<title>Для тебя</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
   * {
@@ -18,7 +18,7 @@
     width: 100%;
     height: 100%;
     overflow: hidden;
-    background-color: #040107;
+    background: #06070c;
     font-family: 'Courier New', Courier, monospace;
   }
 
@@ -30,37 +30,23 @@
     display: block;
   }
 
-  .caption {
+  .title-overlay {
     position: absolute;
-    bottom: 8vh;
     left: 0;
     right: 0;
+    bottom: 7vh;
     text-align: center;
-    padding: 0 20px;
-    z-index: 10;
     pointer-events: none;
+    font-size: 22px;
+    letter-spacing: 1px;
+    color: #f4f6fb;
+    text-shadow: 0 0 18px rgba(138, 180, 248, 0.5);
     opacity: 0;
-    transform: translateY(18px);
-    animation: showText 1.8s cubic-bezier(0.22, 1, 0.36, 1) 2.2s forwards;
+    transform: translateY(14px);
+    animation: showTitle 1.4s cubic-bezier(0.22, 1, 0.36, 1) 1.6s forwards;
   }
 
-  .caption h1 {
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    font-size: 24px;
-    font-weight: 700;
-    letter-spacing: 0.5px;
-    color: #ffb3c6;
-    text-shadow: 0 0 18px rgba(255, 77, 109, 0.75);
-    margin-bottom: 6px;
-  }
-
-  .caption p {
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    font-size: 14px;
-    color: rgba(255, 255, 255, 0.75);
-  }
-
-  @keyframes showText {
+  @keyframes showTitle {
     to {
       opacity: 1;
       transform: translateY(0);
@@ -69,21 +55,16 @@
 </style>
 </head>
 <body>
-
   <canvas id="asciiCanvas"></canvas>
-
-  <div class="caption">
-    <h1>Для тебя</h1>
-    <p>Пусть этот день будет особенным</p>
-  </div>
+  <div class="title-overlay">* Для тебя *</div>
 
 <script>
   if (window.Telegram && window.Telegram.WebApp) {
     const tg = window.Telegram.WebApp;
     tg.ready();
     tg.expand();
-    if (tg.setHeaderColor) tg.setHeaderColor('#040107');
-    if (tg.setBackgroundColor) tg.setBackgroundColor('#040107');
+    if (tg.setHeaderColor) tg.setHeaderColor('#06070c');
+    if (tg.setBackgroundColor) tg.setBackgroundColor('#06070c');
     if (tg.HapticFeedback) {
       tg.HapticFeedback.notificationOccurred('success');
     }
@@ -92,27 +73,37 @@
   const canvas = document.getElementById('asciiCanvas');
   const ctx = canvas.getContext('2d', { alpha: false });
 
-  let width = 0, height = 0, dpr = 1;
-  let fontSize = 8;
-  let cells = [];
-  let bgParticles = [];
-  let startTime = performance.now();
-  let flowerCenter = { x: 0, y: 0 };
+  const CHAR_RAMP = ['`', '.', ',', ':', '-', '~', '+', '=', '*', 'x', 'v', 'c', 'o', '0', 'B', 'M', 'W', '%', '#', '@'];
 
-  const ultraDense = ['@', '#', '$', '%', '&', 'W', 'M', 'B', '8', '0'];
-  const midDense = ['*', '+', '=', 'x', 'o', 'v', 'n', 'z', 'c'];
-  const lightChars = [':', ';', '~', '-', '^', ',', '.', '`'];
-  const stemChars = ['|', '!', '/', '\\', 'I', 'l', '1', ':'];
-  const coreChars = ['@', '#', '0', '*', 'O', 'Q', '%'];
+  const PALETTE = {
+    stem: ['#2b6cb0', '#38a169', '#4fd1c5', '#68d391'],
+    leaf: ['#2c7a7b', '#319795', '#48bb78', '#81e6d9'],
+    petalInner: ['#9f7aea', '#d53f8c', '#ed64a6', '#b794f4'],
+    petalOuter: ['#63b3ed', '#90cdf4', '#f687b3', '#fbb6ce'],
+    core: ['#fef08a', '#f6ad55', '#fbd38d']
+  };
+
+  let width = 0, height = 0, dpr = 1, fontSize = 9;
+  let cells = [];
+  let bgStars = [];
+  let center = { x: 0, y: 0 };
+
+  let simTime = 0;
+  let lastFrame = performance.now();
 
   function easeOutCubic(t) {
     return 1 - Math.pow(1 - t, 3);
   }
 
-  function easeOutBack(t) {
-    const c1 = 1.35;
+  function easeOutBackSoft(t) {
+    const c1 = 1.15;
     const c3 = c1 + 1;
     return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+  }
+
+  function pickChar(density, morph) {
+    const idx = Math.max(0, Math.min(CHAR_RAMP.length - 1, Math.round((density + morph) * (CHAR_RAMP.length - 1))));
+    return CHAR_RAMP[idx];
   }
 
   function resize() {
@@ -122,263 +113,185 @@
     canvas.width = Math.floor(width * dpr);
     canvas.height = Math.floor(height * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    buildAsciiFlower();
+    buildFlower();
   }
 
-  window.addEventListener('resize', resize);
-
-  function buildAsciiFlower() {
+  function buildFlower() {
     cells = [];
-    bgParticles = [];
+    bgStars = [];
 
-    const step = width < 420 ? 3.55 : 4.25;
-    fontSize = Math.max(6, Math.round(step * 1.45));
+    const step = width < 420 ? 7.2 : 8.4;
+    fontSize = Math.max(8, Math.round(step * 1.18));
 
-    const cx = width / 2;
-    const cy = height * 0.38;
-    flowerCenter = { x: cx, y: cy };
-    const scale = Math.min(width, height * 0.78) * 0.41;
+    const cx = width * 0.5;
+    const cy = height * 0.42;
+    center = { x: cx, y: cy };
+    const radius = Math.min(width, height * 0.78) * 0.36;
 
-    // 1. Бутон
-    for (let y = cy - scale * 1.15; y <= cy + scale * 1.15; y += step) {
-      for (let x = cx - scale * 1.15; x <= cx + scale * 1.15; x += step) {
+    for (let y = cy - radius * 1.15; y <= cy + radius * 1.1; y += step) {
+      for (let x = cx - radius * 1.25; x <= cx + radius * 1.25; x += step) {
         const dx = x - cx;
         const dy = y - cy;
-        const dist = Math.sqrt(dx * dx + dy * dy);
+        const dist = Math.hypot(dx, dy);
         const angle = Math.atan2(dy, dx);
 
-        const vein = Math.sin(angle * 24 + dist * 0.08);
-        const roseOuter = scale * (0.45 + 0.55 * Math.abs(Math.cos(3 * angle)));
-        const roseMid = scale * (0.35 + 0.43 * Math.abs(Math.sin(3 * angle + 0.52)));
-        const roseInner = scale * (0.22 + 0.28 * Math.abs(Math.cos(4 * angle - 0.3)));
+        const petalWave = 0.62 + 0.38 * Math.cos(5 * angle + Math.sin(dist * 0.05) * 0.7);
+        const outerLimit = radius * petalWave;
+        if (dist > outerLimit) continue;
 
-        if (dist < scale * 0.15) {
-          const ratio = dist / (scale * 0.15);
-          const char = ratio < 0.65
-            ? coreChars[Math.floor(Math.random() * coreChars.length)]
-            : lightChars[Math.floor(Math.random() * lightChars.length)];
-          const colors = ['#fff3b0', '#ffd166', '#ffbe0b', '#fb8500', '#ff9f1c'];
-          cells.push({
-            baseX: x,
-            baseY: y,
-            dx,
-            dy,
-            dist,
-            angle,
-            char,
-            color: colors[Math.floor(Math.random() * colors.length)],
-            delay: 0.55 + ratio * 0.35,
-            duration: 0.95,
-            layer: 0,
-            type: 'core',
-            phase: Math.random() * Math.PI * 2
-          });
-        } else if (dist < roseInner) {
-          const edgeRatio = dist / roseInner;
-          let pool = ultraDense;
-          if (edgeRatio > 0.9) pool = lightChars;
-          else if (vein > 0.4) pool = midDense;
+        const normDist = dist / Math.max(1, outerLimit);
+        const vein = Math.cos(angle * 10 + dist * 0.06);
+        const density = Math.max(0.18, Math.min(0.98, 1 - normDist * 0.62 + vein * 0.14));
 
-          const colors = ['#800f2f', '#a4133c', '#c9184a', '#ff0a54', '#ff477e'];
-          cells.push({
-            baseX: x,
-            baseY: y,
-            dx,
-            dy,
-            dist,
-            angle,
-            char: pool[Math.floor(Math.random() * pool.length)],
-            color: colors[Math.floor(Math.random() * colors.length)],
-            delay: 0.75 + edgeRatio * 0.45,
-            duration: 1.2,
-            layer: 1,
-            type: 'petal',
-            phase: Math.random() * Math.PI * 2
-          });
-        } else if (dist < roseMid) {
-          const edgeRatio = (dist - roseInner) / (roseMid - roseInner);
-          let pool = vein > 0.3 ? ultraDense : midDense;
-          if (edgeRatio > 0.88) pool = lightChars;
+        const kind = dist < radius * 0.22 ? 'core' : (normDist < 0.62 ? 'petalInner' : 'petalOuter');
+        const startP = 0.25 + normDist * 0.52;
+        const spanP = 0.24 + (1 - normDist) * 0.14;
 
-          const colors = ['#c9184a', '#ff0a54', '#ff477e', '#ff5c8a', '#ff7096'];
-          cells.push({
-            baseX: x,
-            baseY: y,
-            dx,
-            dy,
-            dist,
-            angle,
-            char: pool[Math.floor(Math.random() * pool.length)],
-            color: colors[Math.floor(Math.random() * colors.length)],
-            delay: 1.0 + edgeRatio * 0.55,
-            duration: 1.35,
-            layer: 2,
-            type: 'petal',
-            phase: Math.random() * Math.PI * 2
-          });
-        } else if (dist < roseOuter) {
-          const edgeRatio = (dist - roseMid) / (roseOuter - roseMid);
-          let pool = midDense;
-          if (edgeRatio > 0.86) pool = lightChars;
-          else if (edgeRatio < 0.35 || vein > 0.55) pool = ultraDense;
-
-          const colors = ['#ff5c8a', '#ff758f', '#ff8fa3', '#ffb3c1', '#ffccd5', '#fff0f3'];
-          cells.push({
-            baseX: x,
-            baseY: y,
-            dx,
-            dy,
-            dist,
-            angle,
-            char: pool[Math.floor(Math.random() * pool.length)],
-            color: colors[Math.floor(Math.random() * colors.length)],
-            delay: 1.25 + edgeRatio * 0.65,
-            duration: 1.5,
-            layer: 3,
-            type: 'petal',
-            phase: Math.random() * Math.PI * 2
-          });
-        }
+        cells.push({
+          kind,
+          baseX: x,
+          baseY: y,
+          dx,
+          dy,
+          dist,
+          density,
+          startP,
+          spanP,
+          phase: Math.random() * Math.PI * 2,
+          colorIdx: Math.floor(Math.random() * 4)
+        });
       }
     }
 
-    // 2. Стебель и листья
-    const stemTop = cy + scale * 0.3;
-    const stemBottom = cy + scale * 1.5;
+    const stemTop = cy + radius * 0.25;
+    const stemBottom = Math.min(height * 0.86, cy + radius * 2.05);
+    for (let y = stemBottom; y >= stemTop; y -= step) {
+      const t = (stemBottom - y) / Math.max(1, stemBottom - stemTop);
+      const curveX = cx + Math.sin(t * Math.PI) * 10;
 
-    for (let y = stemTop; y <= stemBottom; y += step) {
-      const progressFromTop = (y - stemTop) / (stemBottom - stemTop);
-      const growthProgress = 1 - progressFromTop;
-      const curveX = cx + Math.sin(progressFromTop * Math.PI) * 12;
-
-      for (let offset = -step * 1.8; offset <= step * 1.8; offset += step) {
-        const edge = Math.abs(offset) / (step * 1.8);
-        if (edge > 0.8 && Math.random() > 0.5) continue;
-        const char = edge > 0.65
-          ? lightChars[Math.floor(Math.random() * lightChars.length)]
-          : stemChars[Math.floor(Math.random() * stemChars.length)];
-        const greens = ['#1b4332', '#2d6a4f', '#40916c', '#52b788', '#74c69d'];
+      for (let ox = -step * 1.3; ox <= step * 1.3; ox += step) {
+        const edge = Math.abs(ox) / (step * 1.3);
         cells.push({
-          baseX: curveX + offset,
+          kind: 'stem',
+          baseX: curveX + ox,
           baseY: y,
           originX: curveX,
           originY: stemBottom,
-          char,
-          color: greens[Math.floor(Math.random() * greens.length)],
-          delay: growthProgress * 0.75,
-          duration: 0.65,
-          type: 'stem',
-          phase: Math.random() * Math.PI * 2
+          density: Math.max(0.25, 0.78 - edge * 0.45),
+          startP: t * 0.34,
+          spanP: 0.16,
+          phase: Math.random() * Math.PI * 2,
+          colorIdx: Math.floor(Math.random() * 4)
         });
       }
 
-      if (progressFromTop > 0.3 && progressFromTop < 0.78) {
-        const leafSpan = Math.sin(((progressFromTop - 0.3) / 0.48) * Math.PI) * (scale * 0.54);
-        const dir = progressFromTop < 0.54 ? -1 : 1;
-        for (let lx = step; lx <= leafSpan; lx += step) {
-          const edgeRatio = lx / leafSpan;
-          const char = edgeRatio > 0.86
-            ? lightChars[Math.floor(Math.random() * lightChars.length)]
-            : (edgeRatio < 0.3 ? ultraDense[Math.floor(Math.random() * ultraDense.length)] : midDense[Math.floor(Math.random() * midDense.length)]);
-          const greens = ['#1b4332', '#2d6a4f', '#40916c', '#52b788', '#74c69d', '#95d5b2'];
+      if (t > 0.26 && t < 0.68) {
+        const dir = t < 0.46 ? -1 : 1;
+        const leafLen = Math.sin(((t - 0.26) / 0.42) * Math.PI) * radius * 0.68;
+        for (let lx = step; lx <= leafLen; lx += step) {
+          const r = lx / Math.max(1, leafLen);
+          const veinProfile = 1 - Math.abs(r - 0.45);
           cells.push({
+            kind: 'leaf',
             baseX: curveX + dir * lx,
-            baseY: y - lx * 0.28,
-            stemX: curveX,
-            stemY: y,
-            dir,
-            lx,
-            char,
-            color: greens[Math.floor(Math.random() * greens.length)],
-            delay: 0.45 + growthProgress * 0.45 + edgeRatio * 0.35,
-            duration: 0.9,
-            type: 'leaf',
-            phase: Math.random() * Math.PI * 2
+            baseY: y - lx * 0.26 + Math.sin(r * Math.PI) * 6,
+            originX: curveX,
+            originY: y,
+            density: Math.max(0.22, Math.min(0.86, veinProfile * 0.85)),
+            startP: 0.22 + t * 0.24 + r * 0.18,
+            spanP: 0.22,
+            phase: Math.random() * Math.PI * 2,
+            colorIdx: Math.floor(Math.random() * 4)
           });
         }
       }
     }
 
-    // 3. Фоновые символы
-    for (let i = 0; i < 120; i++) {
-      bgParticles.push({
+    for (let i = 0; i < 90; i++) {
+      bgStars.push({
         x: Math.random() * width,
         y: Math.random() * height,
-        char: ['.', '*', '+', ':', ';', '~', '^', ','][Math.floor(Math.random() * 8)],
-        color: Math.random() > 0.45 ? '#ff758c' : '#c77dff',
-        speed: Math.random() * 0.6 + 0.15,
-        alpha: Math.random() * 0.55 + 0.15
+        char: CHAR_RAMP[Math.floor(Math.random() * 5)],
+        phase: Math.random() * Math.PI * 2,
+        alpha: 0.12 + Math.random() * 0.22
       });
     }
   }
 
   function render(now) {
-    const elapsed = (now - startTime) / 1000;
+    const dt = Math.min(0.05, (now - lastFrame) / 1000);
+    lastFrame = now;
+    simTime += dt;
 
-    ctx.fillStyle = '#040107';
+    const bloom = Math.min(1, simTime / 3.4);
+    const twinkleSpeed = 1.2;
+
+    ctx.fillStyle = '#06070c';
     ctx.fillRect(0, 0, width, height);
 
     ctx.font = `${fontSize}px 'Courier New', Courier, monospace`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
-    // Фоновые частицы
-    for (let i = 0; i < bgParticles.length; i++) {
-      const p = bgParticles[i];
-      p.y -= p.speed;
-      if (p.y < -12) {
-        p.y = height + 12;
-        p.x = Math.random() * width;
-      }
-      const pulse = 0.7 + 0.3 * Math.sin(elapsed * 2 + i);
-      ctx.globalAlpha = p.alpha * pulse;
-      ctx.fillStyle = p.color;
-      ctx.fillText(p.char, p.x, p.y);
+    for (let i = 0; i < bgStars.length; i++) {
+      const s = bgStars[i];
+      const wave = 0.5 + 0.5 * Math.sin(simTime * (0.8 + twinkleSpeed) + s.phase);
+      ctx.globalAlpha = s.alpha * wave;
+      ctx.fillStyle = '#64748b';
+      ctx.fillText(s.char, s.x, s.y);
     }
 
-    // Символы цветка
     for (let i = 0; i < cells.length; i++) {
       const cell = cells[i];
-      const rawT = (elapsed - cell.delay) / cell.duration;
-      if (rawT <= 0) continue;
+      const localT = (bloom - cell.startP) / cell.spanP;
+      if (localT <= 0) continue;
 
-      const t = Math.min(rawT, 1);
-      let drawX = cell.baseX;
-      let drawY = cell.baseY;
-      let sway = 0;
+      const t = Math.min(1, localT);
+      let x = cell.baseX;
+      let y = cell.baseY;
+      let colors = PALETTE.petalOuter;
 
-      if (cell.type === 'stem') {
+      if (cell.kind === 'stem') {
         const e = easeOutCubic(t);
-        drawX = cell.originX + (cell.baseX - cell.originX) * e;
-        drawY = cell.originY + (cell.baseY - cell.originY) * e;
-        sway = Math.sin(elapsed * 1.5 + (cell.originY - cell.baseY) * 0.02) * 2.2 * e;
-      } else if (cell.type === 'leaf') {
-        const e = easeOutBack(t);
-        drawX = cell.stemX + (cell.baseX - cell.stemX) * e;
-        drawY = cell.stemY + (cell.baseY - cell.stemY) * e;
-        sway = Math.sin(elapsed * 1.8 + cell.phase) * 2.5 * Math.min(rawT, 1);
+        x = cell.originX + (cell.baseX - cell.originX) * e;
+        y = cell.originY + (cell.baseY - cell.originY) * e;
+        colors = PALETTE.stem;
+      } else if (cell.kind === 'leaf') {
+        const e = easeOutCubic(t);
+        x = cell.originX + (cell.baseX - cell.originX) * e;
+        y = cell.originY + (cell.baseY - cell.originY) * e;
+        colors = PALETTE.leaf;
       } else {
-        const e = easeOutBack(t);
-        drawX = flowerCenter.x + cell.dx * e;
-        drawY = flowerCenter.y + cell.dy * e;
-        const breathe = 1 + 0.025 * Math.sin(elapsed * 2.1 - cell.dist * 0.03);
-        drawX = flowerCenter.x + (drawX - flowerCenter.x) * breathe;
-        drawY = flowerCenter.y + (drawY - flowerCenter.y) * breathe;
-        sway = Math.sin(elapsed * 1.4 + cell.phase) * 1.4;
+        const e = easeOutBackSoft(t);
+        const sway = Math.sin(simTime * 1.4 + cell.phase) * 1.4 * t;
+        x = center.x + cell.dx * e + sway;
+        y = center.y + cell.dy * e;
+        colors = cell.kind === 'core' ? PALETTE.core : (cell.kind === 'petalInner' ? PALETTE.petalInner : PALETTE.petalOuter);
       }
 
-      const twinkle = 0.8 + 0.2 * Math.sin(elapsed * 4.2 + cell.phase);
-      const alpha = Math.min(rawT * 1.6, 1) * twinkle;
+      const morphWave = Math.sin(simTime * (1.2 + twinkleSpeed * 1.6) + cell.phase) * 0.16 * twinkleSpeed;
+      const revealBias = (t - 1) * 0.35;
+      const char = pickChar(cell.density, morphWave + revealBias);
 
-      ctx.globalAlpha = Math.max(0, Math.min(alpha, 1));
-      ctx.fillStyle = cell.color;
-      ctx.fillText(cell.char, drawX + sway, drawY);
+      const flicker = 0.72 + 0.28 * Math.sin(simTime * (2.2 + twinkleSpeed * 2.4) + cell.phase);
+      ctx.globalAlpha = Math.max(0, Math.min(1, Math.min(1, localT * 1.5) * flicker));
+      ctx.fillStyle = colors[cell.colorIdx % colors.length];
+      ctx.fillText(char, x, y);
     }
 
     ctx.globalAlpha = 1;
     requestAnimationFrame(render);
   }
 
+  canvas.addEventListener('click', () => {
+    simTime = 0;
+    lastFrame = performance.now();
+    if (window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.HapticFeedback) {
+      window.Telegram.WebApp.HapticFeedback.impactOccurred('light');
+    }
+  });
+
+  window.addEventListener('resize', resize);
   resize();
   requestAnimationFrame(render);
 </script>
